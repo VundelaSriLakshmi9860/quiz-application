@@ -1,39 +1,71 @@
+
+import './style.css';
 import { questions } from './questions.js';
+import type { UserAnswers, QuizResult } from './types.js';
 
-const app = document.querySelector<HTMLDivElement>('#app');
+// Get the main HTML container
+const appElement = document.querySelector<HTMLDivElement>('#app');
 
-// 1. Application state
+if (!appElement) {
+    throw new Error('App container not found');
+}
+
+const app: HTMLDivElement = appElement;
+
+// Application state
 let currentQuestionIndex = 0;
-let userAnswers: Record<number, string> = {};
+let userAnswers: UserAnswers = {};
 let isSubmitted = false;
 let errorMessage = '';
 
-// 2. Helper functions
+// Calculate how many questions are answered
+function getAnsweredCount(): number {
+    return questions.filter(
+        question => userAnswers[question.id] !== undefined
+    ).length;
+}
+
+// Check whether all questions are answered
+function areAllQuestionsAnswered(): boolean {
+    return questions.every(
+        question => userAnswers[question.id] !== undefined
+    );
+}
+
+// Calculate quiz results
+function calculateResult(): QuizResult {
+    const correctCount = questions.filter(
+        question => userAnswers[question.id] === question.correctAnswer
+    ).length;
+
+    const totalQuestions = questions.length;
+
+    return {
+        totalQuestions,
+        correctCount,
+        incorrectCount: totalQuestions - correctCount,
+        percentage: Math.round((correctCount / totalQuestions) * 100)
+    };
+}
+
+// Escape HTML to safely display text
 function escapeHtml(text: string): string {
     return text
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
 }
 
-function areAllQuestionsAnswered(): boolean {
-    return Object.keys(userAnswers).length === questions.length;
-}
-
-function calculateScore(): number {
-    return questions.filter(
-        (question) => userAnswers[question.id] === question.correctAnswer
-    ).length;
-}
-
-// 3. User action handlers
-function selectAnswer(questionId: number, selectedOption: string): void {
-    userAnswers[questionId] = selectedOption;
+// Select an answer
+function selectAnswer(questionId: number, answer: string): void {
+    userAnswers[questionId] = answer;
     errorMessage = '';
     render();
 }
 
+// Navigate to the next question
 function goToNextQuestion(): void {
     if (currentQuestionIndex < questions.length - 1) {
         currentQuestionIndex++;
@@ -41,6 +73,7 @@ function goToNextQuestion(): void {
     }
 }
 
+// Navigate to the previous question
 function goToPreviousQuestion(): void {
     if (currentQuestionIndex > 0) {
         currentQuestionIndex--;
@@ -48,16 +81,20 @@ function goToPreviousQuestion(): void {
     }
 }
 
+// Submit the quiz
 function submitQuiz(): void {
     if (!areAllQuestionsAnswered()) {
         errorMessage = 'Please answer all questions before submitting.';
         render();
         return;
     }
+
     isSubmitted = true;
+    errorMessage = '';
     render();
 }
 
+// Restart the quiz
 function restartQuiz(): void {
     currentQuestionIndex = 0;
     userAnswers = {};
@@ -66,75 +103,159 @@ function restartQuiz(): void {
     render();
 }
 
-// 4. Rendering functions (Single Responsibility)
-function renderResults(container: HTMLDivElement): void {
-    const score = calculateScore();
-    const incorrectCount = questions.length - score;
-
-    container.innerHTML = `
-        <h1>Results</h1>
-        <p>Score: ${score} / ${questions.length}</p>
-        <p>Correct: ${score} | Incorrect: ${incorrectCount}</p>
-        <h2>Review</h2>
-        ${questions.map((question) => `
-            <p>
-                <b>${escapeHtml(question.question)}</b><br>
-                Your answer: ${escapeHtml(userAnswers[question.id] ?? '')}<br>
-                Correct answer: ${escapeHtml(question.correctAnswer)}
-            </p>
-        `).join('')}
-        <button id="restart-btn">Restart</button>
-    `;
-
-    container.querySelector('#restart-btn')?.addEventListener('click', restartQuiz);
-}
-
-function renderQuiz(container: HTMLDivElement): void {
+// Display the quiz questions
+function renderQuiz(): void {
     const currentQuestion = questions[currentQuestionIndex];
-    if (!currentQuestion) return;
+    if (!currentQuestion) {
+    return;
+}
+    const answeredCount = getAnsweredCount();
+    const progress = (answeredCount / questions.length) * 100;
 
-    container.innerHTML = `
-        <h1>Quiz</h1>
-        <p>Question ${currentQuestionIndex + 1} of ${questions.length}</p>
-        <h2>${escapeHtml(currentQuestion.question)}</h2>
+    app.innerHTML = `
+        <div class="quiz-card">
 
-        ${currentQuestion.options.map((option) => `
-            <div>
-                <label>
-                    <input
-                        type="radio"
-                        name="option"
-                        value="${escapeHtml(option)}"
-                        ${userAnswers[currentQuestion.id] === option ? 'checked' : ''}
-                    >
-                    ${escapeHtml(option)}
-                </label>
+            <div class="quiz-header">
+                <h1>Quiz Application</h1>
+                <p>Test your knowledge!</p>
             </div>
-        `).join('')}
 
-        <p style="color: red;">${escapeHtml(errorMessage)}</p>
+            <div class="progress-section">
+                <div class="progress-info">
+                    <span>Progress</span>
+                    <span>${answeredCount} / ${questions.length} answered</span>
+                </div>
 
-        <button id="prev-btn" ${currentQuestionIndex === 0 ? 'disabled' : ''}>Previous</button>
-        <button id="next-btn" ${currentQuestionIndex === questions.length - 1 ? 'disabled' : ''}>Next</button>
-        <button id="submit-btn">Submit Quiz</button>
+                <div class="progress-bar">
+                    <div class="progress-fill" style="width: ${progress}%"></div>
+                </div>
+            </div>
+
+            <div class="question-info">
+                <span>Question ${currentQuestionIndex + 1} of ${questions.length}</span>
+            </div>
+
+            <h2>${escapeHtml(currentQuestion.question)}</h2>
+
+            <div class="options">
+                ${currentQuestion.options.map(option => `
+                    <label class="option">
+                        <input
+                            type="radio"
+                            name="answer"
+                            value="${escapeHtml(option)}"
+                            ${userAnswers[currentQuestion.id] === option ? 'checked' : ''}
+                        >
+                        <span>${escapeHtml(option)}</span>
+                    </label>
+                `).join('')}
+            </div>
+
+            <p class="error-message">${escapeHtml(errorMessage)}</p>
+
+            <div class="navigation">
+                <button id="prev-btn"
+                    ${currentQuestionIndex === 0 ? 'disabled' : ''}>
+                    Previous
+                </button>
+
+                <button id="next-btn"
+                    ${currentQuestionIndex === questions.length - 1 ? 'disabled' : ''}>
+                    Next
+                </button>
+            </div>
+
+            <button id="submit-btn" class="submit-btn">
+                Submit Quiz
+            </button>
+
+        </div>
     `;
 
-    container.querySelectorAll<HTMLInputElement>('input[name="option"]').forEach((input) => {
-        input.addEventListener('change', () => selectAnswer(currentQuestion.id, input.value));
-    });
-    container.querySelector('#prev-btn')?.addEventListener('click', goToPreviousQuestion);
-    container.querySelector('#next-btn')?.addEventListener('click', goToNextQuestion);
-    container.querySelector('#submit-btn')?.addEventListener('click', submitQuiz);
+    // Attach event listeners to answer options
+    app.querySelectorAll<HTMLInputElement>('input[name="answer"]')
+        .forEach(input => {
+            input.addEventListener('change', () => {
+                selectAnswer(currentQuestion.id, input.value);
+            });
+        });
+
+    // Attach navigation event listeners
+    app.querySelector('#prev-btn')
+        ?.addEventListener('click', goToPreviousQuestion);
+
+    app.querySelector('#next-btn')
+        ?.addEventListener('click', goToNextQuestion);
+
+    app.querySelector('#submit-btn')
+        ?.addEventListener('click', submitQuiz);
 }
 
-function render(): void {
-    if (!app) return;
+// Display the final results
+function renderResults(): void {
+    const result = calculateResult();
 
+    app.innerHTML = `
+        <div class="quiz-card result-card">
+
+            <h1>Quiz Completed!</h1>
+
+            <div class="score-circle">
+                <span>${result.percentage}%</span>
+            </div>
+
+            <h2>Your Results</h2>
+
+            <p class="result-summary">
+                You scored ${result.correctCount} out of
+                ${result.totalQuestions}
+            </p>
+
+            <div class="result-details">
+                <p>Correct Answers: <strong>${result.correctCount}</strong></p>
+                <p>Incorrect Answers: <strong>${result.incorrectCount}</strong></p>
+            </div>
+
+            <h3>Answer Review</h3>
+
+            <div class="review-list">
+                ${questions.map(question => {
+                    // const userAnswer = userAnswers[question.id];
+                const userAnswer = userAnswers[question.id] ?? 'Not answered';
+                    const isCorrect = userAnswer === question.correctAnswer;
+
+                    return `
+                        <div class="review-item">
+                            <p><strong>${escapeHtml(question.question)}</strong></p>
+                            <p>Your answer: ${escapeHtml(userAnswer)}</p>
+                            <p>Correct answer: ${escapeHtml(question.correctAnswer)}</p>
+                            <span class="${isCorrect ? 'correct' : 'incorrect'}">
+                                ${isCorrect ? 'Correct' : 'Incorrect'}
+                            </span>
+                        </div>
+                    `;
+                }).join('')}
+            </div>
+
+            <button id="restart-btn" class="submit-btn">
+                Restart Quiz
+            </button>
+
+        </div>
+    `;
+
+    app.querySelector('#restart-btn')
+        ?.addEventListener('click', restartQuiz);
+}
+
+// Main rendering function
+function render(): void {
     if (isSubmitted) {
-        renderResults(app);
+        renderResults();
     } else {
-        renderQuiz(app);
+        renderQuiz();
     }
 }
 
+// Start the application
 render();

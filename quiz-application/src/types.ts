@@ -13,5 +13,5 @@ export interface QuizResult {
     totalQuestions: number;
     correctCount: number;
     incorrectCount: number;
-    score: number;
+    percentage: number;
 }

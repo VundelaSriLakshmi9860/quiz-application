@@ -1,9 +1,5 @@
-export interface Question {
-    id: number;
-    question: string;
-    options: string[];
-    correctAnswer: string;
-}
+
+import type { Question } from './types.js';
 
 export const questions: Question[] = [
     {
